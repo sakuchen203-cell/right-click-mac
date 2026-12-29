@@ -182,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Store.shared.save()
         Store.shared.onChange = { [weak self] in self?.refresh() }
         refresh(); inbox.start()
+        HubLink.shared.start(menu: { [weak self] in self?.menu() ?? NSMenu() }) { [weak self] in self?.refresh() }
         NSApp.servicesProvider = self; NSUpdateDynamicServices()
         // 用户授权辅助功能后自动生效，不用重启
         timer = .scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Trigger.shared.update() }
@@ -191,16 +192,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func refresh() {
         Trigger.shared.update()
-        if Store.shared.c.showMenuBarIcon {
+        if !MainActor.assumeIsolated({ HubLink.shared.managed }), Store.shared.c.showMenuBarIcon {
             guard status == nil else { return }
             let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             i.button?.image = NSImage(systemSymbolName: "contextualmenu.and.cursorarrow", accessibilityDescription: "右键助手")
-            let m = NSMenu()
-            for (t, a) in [("设置…", #selector(openSettings)), ("用剪贴板文字生成二维码", #selector(qrClipboard)), ("取消剪切，恢复显示", #selector(cancelCut)), ("-", nil), ("退出", #selector(quit))] as [(String, Selector?)] {
-                if t == "-" { m.addItem(.separator()) } else { m.addItem(withTitle: t, action: a, keyEquivalent: "").target = self }
-            }
-            i.menu = m; status = i
+            i.menu = menu(); status = i
         } else if let s = status { NSStatusBar.system.removeStatusItem(s); status = nil }
+    }
+    private func menu() -> NSMenu {
+        let m = NSMenu()
+        for (t, s, a) in [("设置…", "gearshape", #selector(openSettings)), ("用剪贴板文字生成二维码", "qrcode", #selector(qrClipboard)), ("取消剪切，恢复显示", "scissors", #selector(cancelCut)), ("-", "", nil), ("退出 右键助手", "power", #selector(quit))] as [(String, String, Selector?)] {
+            if t == "-" { m.addItem(.separator()); continue }
+            let i = m.addItem(withTitle: t, action: a, keyEquivalent: ""); i.target = self; i.identifier = .init(s)
+        }
+        return m
     }
     @objc func openSettings() {
         if window == nil {

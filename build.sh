@@ -17,7 +17,10 @@ fi
 wait $a; wait $b
 cp App/Info.plist $APP/Contents/; cp Ext/Info.plist $X/Contents/
 cp -R Resources/ $APP/Contents/Resources/; cp vendor/7zz $APP/Contents/Resources/; cp vendor/*.dylib $APP/Contents/Frameworks/; cp -R vendor/Licenses $APP/Contents/Resources/
-codesign -f -s - $APP/Contents/Resources/7zz $APP/Contents/Frameworks/*.dylib
-codesign -f -s - --entitlements Ext/ext.entitlements $X
-codesign -f -s - $APP
+# 固定用本机证书「快截本机签名」：签名身份不变，更新后不用重新授权。别人的电脑上没有，改用临时签名
+CERT=28C21CE8D8524716EBF0F99531A37D843725EF41
+security find-identity -p codesigning | grep -q $CERT || { echo "注意：没有证书「快截本机签名」，改用临时签名"; CERT=-; }
+codesign -f -s $CERT $APP/Contents/Resources/7zz $APP/Contents/Frameworks/*.dylib
+codesign -f -s $CERT --entitlements Ext/ext.entitlements $X
+codesign -f -s $CERT $APP
 codesign --verify --deep --strict $APP && echo "构建完成：$PWD/$APP"
